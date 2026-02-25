@@ -3,151 +3,152 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no, maximum-scale=1.0">
-    <title>Oma Pasianssi - Drag & Drop</title>
+    <title>Pop-art-de-Mako Pasianssi</title>
     <style>
-        :root { 
-            --card-width: 13vw; 
-            --card-max-w: 90px;
-            --green: #1a5c20;
-        }
-        body { 
-            background-color: var(--green); 
-            margin: 0; 
-            padding: 0;
-            overflow: hidden; 
-            touch-action: none; /* Estää sivun skrollauksen pelatessa */
-            font-family: sans-serif;
-        }
-        #peli-alue {
-            position: relative;
-            width: 100vw;
-            height: 100vh;
-        }
-        .kortti {
-            position: absolute;
-            width: var(--card-width);
-            max-width: var(--card-max-w);
-            aspect-ratio: 2/3;
-            border-radius: 8px;
-            background-size: 100% 100%;
-            box-shadow: 2px 2px 8px rgba(0,0,0,0.5);
-            cursor: grab;
-            user-select: none;
-            z-index: 10;
-        }
-        .kortti:active { cursor: grabbing; z-index: 1000; }
+        :root { --card-w: 13vw; --card-max: 90px; }
+        body { background-color: #0b3d11; margin: 0; overflow: hidden; touch-action: none; font-family: sans-serif; }
+        #board { position: relative; width: 100vw; height: 100vh; }
         
-        /* Apumerkinnät pinoille */
-        .paikka {
+        .card {
             position: absolute;
-            width: var(--card-width);
-            max-width: var(--card-max-w);
+            width: var(--card-w);
+            max-width: var(--card-max);
             aspect-ratio: 2/3;
-            border: 2px dashed rgba(255,255,255,0.2);
-            border-radius: 8px;
+            border-radius: 6px;
+            background-size: 100% 100%;
+            box-shadow: 2px 2px 6px rgba(0,0,0,0.4);
+            transition: transform 0.2s;
+            cursor: pointer;
+        }
+
+        /* Paikkamerkit pinoille */
+        .slot {
+            position: absolute;
+            width: var(--card-w);
+            max-width: var(--card-max);
+            aspect-ratio: 2/3;
+            border: 2px solid rgba(255,255,255,0.1);
+            border-radius: 6px;
         }
     </style>
 </head>
 <body>
 
-<div id="peli-alue"></div>
+<div id="board"></div>
 
 <script>
-const alue = document.getElementById('peli-alue');
-const maat = ['h', 'd', 's', 'c'];
-let pakka = [];
+const board = document.getElementById('board');
+const suits = ['h', 'd', 's', 'c'];
+let deck = [];
+let tableaus = [[],[],[],[],[],[],[]];
+let stock = [];
 
-// Luodaan pakka ja sekoitetaan
-function luoPakka() {
-    for (let maa of maat) {
+function createFullDeck() {
+    let d = [];
+    for (let s of suits) {
         for (let v = 1; v <= 13; v++) {
-            pakka.push({ maa, arvo: v, kuva: `${maa}${v}.png`, auki: false });
+            d.push({ suit: s, value: v, img: `${s}${v}.png`, faceUp: false });
         }
     }
-    pakka.sort(() => Math.random() - 0.5);
+    return d.sort(() => Math.random() - 0.5);
 }
 
-function alustaPeli() {
-    luoPakka();
-    
-    // Luodaan 7 pino-paikkaa visualisoinniksi
+function initGame() {
+    board.innerHTML = '';
+    const fullDeck = createFullDeck();
+
+    // 1. Luodaan paikat yläriville (Pakka + Maapinot)
     for (let i = 0; i < 7; i++) {
-        const paikka = document.createElement('div');
-        paikka.className = 'paikka';
-        paikka.style.left = (i * 14 + 2) + 'vw';
-        paikka.style.top = '150px';
-        alue.appendChild(paikka);
-
-        // Jaetaan muutama kortti aloituspinoihin
-        for (let j = 0; j <= i; j++) {
-            const tiedot = pakka.pop();
-            if (j === i) tiedot.auki = true;
-            luoKorttiElementti(tiedot, i, j);
+        const slot = document.createElement('div');
+        slot.className = 'slot';
+        slot.style.left = (i * 14 + 2) + 'vw';
+        slot.style.top = '10px';
+        board.appendChild(slot);
+        
+        if (i === 0) { // Pakka-pino
+            slot.style.background = "rgba(255,255,255,0.05)";
+            slot.onclick = () => drawFromStock();
         }
     }
-}
 
-function luoKorttiElementti(tiedot, sarake, rivi) {
-    const el = document.createElement('div');
-    el.className = 'kortti';
-    paivitaKuvapuoli(el, tiedot);
+    // 2. Jaetaan kortit pöytäpinoihin
+    for (let i = 0; i < 7; i++) {
+        for (let j = 0; j <= i; j++) {
+            const cardData = fullDeck.pop();
+            if (j === i) cardData.faceUp = true;
+            createCardEl(cardData, i, j);
+        }
+    }
     
-    el.style.left = (sarake * 14 + 2) + 'vw';
-    el.style.top = (150 + rivi * 25) + 'px';
-    el.style.zIndex = rivi;
-
-    // Lisätään Drag & Drop -logiikka
-    lisaaRaahaus(el);
-    alue.appendChild(el);
+    // 3. Loput kortit pakkaan
+    stock = fullDeck;
+    updateStockDisplay();
 }
 
-function paivitaKuvapuoli(el, tiedot) {
-    el.style.backgroundImage = tiedot.auki ? `url('${tiedot.kuva}')` : "url('back.png')";
+function createCardEl(data, col, row) {
+    const el = document.createElement('div');
+    el.className = 'card';
+    el.dataset.value = data.value;
+    el.dataset.suit = data.suit;
+    
+    updateVisuals(el, data);
+    
+    el.style.left = (col * 14 + 2) + 'vw';
+    el.style.top = (150 + row * 25) + 'px';
+    el.style.zIndex = row;
+
+    addDrag(el);
+    board.appendChild(el);
 }
 
-function lisaaRaahaus(el) {
-    let onkoRaahaus = false;
-    let offset = { x: 0, y: 0 };
+function updateVisuals(el, data) {
+    el.style.backgroundImage = data.faceUp ? `url('${data.img}')` : "url('back.png')";
+}
 
-    function aloita(e) {
-        onkoRaahaus = true;
-        const clientX = e.touches ? e.touches[0].clientX : e.clientX;
-        const clientY = e.touches ? e.touches[0].clientY : e.clientY;
-        
-        const rect = el.getBoundingClientRect();
-        offset.x = clientX - rect.left;
-        offset.y = clientY - rect.top;
-        el.style.transition = "none";
-    }
+function drawFromStock() {
+    if (stock.length === 0) return alert("Pakka tyhjä!");
+    const cardData = stock.pop();
+    cardData.faceUp = true;
+    createCardEl(cardData, 1, -0.2); // Nostetaan pakan viereen
+}
 
-    function liiku(e) {
-        if (!onkoRaahaus) return;
-        const clientX = e.touches ? e.touches[0].clientX : e.clientX;
-        const clientY = e.touches ? e.touches[0].clientY : e.clientY;
-        
-        el.style.left = (clientX - offset.x) + "px";
-        el.style.top = (clientY - offset.y) + "px";
+function updateStockDisplay() {
+    // Tähän voisi lisätä pakan taustakuvan visualisoinnin
+}
+
+function addDrag(el) {
+    let isDragging = false;
+    let startPos = { x: 0, y: 0 };
+
+    const start = (e) => {
+        isDragging = true;
+        const t = e.touches ? e.touches[0] : e;
+        startPos.x = t.clientX - el.offsetLeft;
+        startPos.y = t.clientY - el.offsetTop;
         el.style.zIndex = 1000;
-    }
+    };
 
-    function lopeta() {
-        onkoRaahaus = false;
-        el.style.zIndex = "";
-        // Tässä kohtaa peli voisi tarkistaa, osuiko kortti pinoon
-    }
+    const move = (e) => {
+        if (!isDragging) return;
+        const t = e.touches ? e.touches[0] : e;
+        el.style.left = (t.clientX - startPos.x) + "px";
+        el.style.top = (t.clientY - startPos.y) + "px";
+    };
 
-    // Hiiri-tapahtumat
-    el.addEventListener('mousedown', aloita);
-    window.addEventListener('mousemove', liiku);
-    window.addEventListener('mouseup', lopeta);
+    const end = () => {
+        isDragging = false;
+        // Tässä voisi olla tarkistus: "osuiko oikeaan pinoon?"
+    };
 
-    // Kosketus-tapahtumat (puhelin)
-    el.addEventListener('touchstart', aloita);
-    window.addEventListener('touchmove', liiku);
-    window.addEventListener('touchend', lopeta);
+    el.addEventListener('mousedown', start);
+    window.addEventListener('mousemove', move);
+    window.addEventListener('mouseup', end);
+    el.addEventListener('touchstart', start);
+    window.addEventListener('touchmove', move);
+    window.addEventListener('touchend', end);
 }
 
-alustaPeli();
+initGame();
 </script>
 </body>
 </html>
