@@ -1,0 +1,153 @@
+<!DOCTYPE html>
+<html lang="fi">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no, maximum-scale=1.0">
+    <title>Oma Pasianssi - Drag & Drop</title>
+    <style>
+        :root { 
+            --card-width: 13vw; 
+            --card-max-w: 90px;
+            --green: #1a5c20;
+        }
+        body { 
+            background-color: var(--green); 
+            margin: 0; 
+            padding: 0;
+            overflow: hidden; 
+            touch-action: none; /* Estää sivun skrollauksen pelatessa */
+            font-family: sans-serif;
+        }
+        #peli-alue {
+            position: relative;
+            width: 100vw;
+            height: 100vh;
+        }
+        .kortti {
+            position: absolute;
+            width: var(--card-width);
+            max-width: var(--card-max-w);
+            aspect-ratio: 2/3;
+            border-radius: 8px;
+            background-size: 100% 100%;
+            box-shadow: 2px 2px 8px rgba(0,0,0,0.5);
+            cursor: grab;
+            user-select: none;
+            z-index: 10;
+        }
+        .kortti:active { cursor: grabbing; z-index: 1000; }
+        
+        /* Apumerkinnät pinoille */
+        .paikka {
+            position: absolute;
+            width: var(--card-width);
+            max-width: var(--card-max-w);
+            aspect-ratio: 2/3;
+            border: 2px dashed rgba(255,255,255,0.2);
+            border-radius: 8px;
+        }
+    </style>
+</head>
+<body>
+
+<div id="peli-alue"></div>
+
+<script>
+const alue = document.getElementById('peli-alue');
+const maat = ['h', 'd', 's', 'c'];
+let pakka = [];
+
+// Luodaan pakka ja sekoitetaan
+function luoPakka() {
+    for (let maa of maat) {
+        for (let v = 1; v <= 13; v++) {
+            pakka.push({ maa, arvo: v, kuva: `${maa}${v}.png`, auki: false });
+        }
+    }
+    pakka.sort(() => Math.random() - 0.5);
+}
+
+function alustaPeli() {
+    luoPakka();
+    
+    // Luodaan 7 pino-paikkaa visualisoinniksi
+    for (let i = 0; i < 7; i++) {
+        const paikka = document.createElement('div');
+        paikka.className = 'paikka';
+        paikka.style.left = (i * 14 + 2) + 'vw';
+        paikka.style.top = '150px';
+        alue.appendChild(paikka);
+
+        // Jaetaan muutama kortti aloituspinoihin
+        for (let j = 0; j <= i; j++) {
+            const tiedot = pakka.pop();
+            if (j === i) tiedot.auki = true;
+            luoKorttiElementti(tiedot, i, j);
+        }
+    }
+}
+
+function luoKorttiElementti(tiedot, sarake, rivi) {
+    const el = document.createElement('div');
+    el.className = 'kortti';
+    paivitaKuvapuoli(el, tiedot);
+    
+    el.style.left = (sarake * 14 + 2) + 'vw';
+    el.style.top = (150 + rivi * 25) + 'px';
+    el.style.zIndex = rivi;
+
+    // Lisätään Drag & Drop -logiikka
+    lisaaRaahaus(el);
+    alue.appendChild(el);
+}
+
+function paivitaKuvapuoli(el, tiedot) {
+    el.style.backgroundImage = tiedot.auki ? `url('${tiedot.kuva}')` : "url('back.png')";
+}
+
+function lisaaRaahaus(el) {
+    let onkoRaahaus = false;
+    let offset = { x: 0, y: 0 };
+
+    function aloita(e) {
+        onkoRaahaus = true;
+        const clientX = e.touches ? e.touches[0].clientX : e.clientX;
+        const clientY = e.touches ? e.touches[0].clientY : e.clientY;
+        
+        const rect = el.getBoundingClientRect();
+        offset.x = clientX - rect.left;
+        offset.y = clientY - rect.top;
+        el.style.transition = "none";
+    }
+
+    function liiku(e) {
+        if (!onkoRaahaus) return;
+        const clientX = e.touches ? e.touches[0].clientX : e.clientX;
+        const clientY = e.touches ? e.touches[0].clientY : e.clientY;
+        
+        el.style.left = (clientX - offset.x) + "px";
+        el.style.top = (clientY - offset.y) + "px";
+        el.style.zIndex = 1000;
+    }
+
+    function lopeta() {
+        onkoRaahaus = false;
+        el.style.zIndex = "";
+        // Tässä kohtaa peli voisi tarkistaa, osuiko kortti pinoon
+    }
+
+    // Hiiri-tapahtumat
+    el.addEventListener('mousedown', aloita);
+    window.addEventListener('mousemove', liiku);
+    window.addEventListener('mouseup', lopeta);
+
+    // Kosketus-tapahtumat (puhelin)
+    el.addEventListener('touchstart', aloita);
+    window.addEventListener('touchmove', liiku);
+    window.addEventListener('touchend', lopeta);
+}
+
+alustaPeli();
+</script>
+</body>
+</html>
